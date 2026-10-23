@@ -1,7 +1,7 @@
 [project]
 name = "xiaoheihe-mcp"
 version = "0.2.0"
-description = "小黑盒社区 MCP Server — 只读搜索、浏览与登录态管理"
+description = "小黑盒社区 MCP Server — 搜索、浏览、登录态、每日签到与任务列表"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

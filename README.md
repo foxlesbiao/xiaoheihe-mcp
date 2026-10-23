@@ -1,6 +1,6 @@
 # xiaoheihe-mcp
 
-小黑盒社区只读 MCP Server 和 CLI，支持搜索、话题、游戏、帖子、评论、用户帖子和热点浏览。默认优先使用本地 Unidbg App 原生签名；若本地签名资源不可用，则回退公开 Web 接口签名。不包含发帖、点赞、关注等写操作。
+小黑盒社区 MCP Server 和 CLI，支持搜索、话题、游戏、帖子、评论、用户帖子、热点浏览、每日签到与任务列表。默认优先使用本地 Unidbg App 原生签名；若本地签名资源不可用，则回退公开 Web 接口签名。不包含发帖、点赞、关注等写操作。
 
 ## 安装
 
@@ -53,6 +53,10 @@ uv pip install -e .
 | `xiaoheihe_hot_searches` | 热搜词与热门话题 |
 | `xiaoheihe_login_status` | 查看本地登录态摘要 |
 | `xiaoheihe_import_har_login` | 从个人 HAR 导入登录态 |
+| `xiaoheihe_sign_status` | 查询每日签到状态和奖励信息 |
+| `xiaoheihe_sign` | 执行每日签到；已签到时返回 `state: ignore` |
+| `xiaoheihe_sign_list` | 查看本月签到日历 |
+| `xiaoheihe_task_list` | 查看每日任务和完成状态 |
 
 > 通用帖子搜索偶发会触发平台验证码；此时请改用 `xiaoheihe_topic_search` / `xiaoheihe_topic_posts` 或 `xiaoheihe_game_search`，稍后再试 `xiaoheihe_search`。
 
@@ -168,6 +172,6 @@ SMS 流程已实现请求加密、签发和提交：
 }
 ```
 
-请勿提交 Cookie。当前项目不会将其用于任何写操作。
+请勿提交 Cookie。当前项目仅支持每日签到，不包含发帖、点赞、关注等写操作。
 
 > 本项目仅用于个人学习、研究与兼容性分析，不代表平台授权。请遵守平台条款、当地法律，并只访问自己有权访问的数据。

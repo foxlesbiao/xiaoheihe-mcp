@@ -63,10 +63,34 @@ class XiaoheiheClient:
                     if self.config.user_pkey and str(self.config.heybox_id) not in {"", "0"}
                     else self.native_signer.identity
                 )
-                base_query = {**self.native_signer.base_query(identity), **self.native_signer.sign(path, identity)}
+                native_query = {
+                    **self.native_signer.base_query(identity),
+                    **self.native_signer.sign(path, identity),
+                }
+                base_query = {
+                    key: native_query[key]
+                    for key in (
+                        "heybox_id",
+                        "imei",
+                        "device_info",
+                        "nonce",
+                        "hkey",
+                        "_rnd",
+                        "os_type",
+                        "x_os_type",
+                        "x_client_type",
+                        "os_version",
+                        "version",
+                        "build",
+                        "_time",
+                        "dw",
+                        "channel",
+                        "x_app",
+                        "time_zone",
+                    )
+                    if key in native_query
+                }
                 headers.update(self.native_signer.headers())
-                headers.pop("Referer", None)
-                headers.pop("Origin", None)
             except (OSError, subprocess.SubprocessError, RuntimeError):
                 base_query = {
                     "os_type": "web",
