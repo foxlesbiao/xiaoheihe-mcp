@@ -426,6 +426,25 @@ class XiaoheiheClient:
         payload = await self.get("/task/list_v2/")
         return self.result(payload)
 
+    async def report_share(
+        self,
+        shared_type: str,
+        h_src: str = "",
+        share_plat: str = "",
+        act_id: str = "",
+    ) -> dict[str, Any]:
+        """Report an externally completed share. Requires actual user action."""
+        payload = await self.get(
+            "/task/shared/",
+            {
+                "h_src": h_src,
+                "shared_type": shared_type,
+                "share_plat": share_plat,
+                "act_id": act_id,
+            },
+        )
+        return self.result(payload)
+
     async def account_home(self) -> dict[str, Any]:
         payload = await self.get("/account/home_v2/", {"show_game_assets": "1"})
         result = self.result(payload)

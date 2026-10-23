@@ -419,6 +419,29 @@ async def xiaoheihe_task_list() -> str:
 
 
 @mcp.tool()
+async def xiaoheihe_report_share(
+    shared_type: str,
+    share_plat: str = "",
+    h_src: str = "",
+    act_id: str = "",
+    confirmed: bool = False,
+) -> str:
+    """上报一次真实完成的分享。
+
+    Args:
+        shared_type: 平台任务类型，如 normal / BBSComment / game / game_comment
+        share_plat: 分享平台，如 WechatSession / WechatTimeline / QQFriend / QZone / Douyin
+        h_src: App 内分享来源，普通使用可留空
+        act_id: 活动来源，普通使用可留空
+        confirmed: 必须在真实分享完成后设为 true
+    """
+    if not confirmed:
+        raise ValueError("只能在真实分享完成后上报；请确认后传 confirmed=true")
+    async with XiaoheiheClient(config) as client:
+        return _json(await client.report_share(shared_type, h_src, share_plat, act_id))
+
+
+@mcp.tool()
 async def xiaoheihe_hot_news(page: int = 1, limit: int = 10) -> str:
     """获取小黑盒热点新闻列表。
 

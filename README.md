@@ -57,6 +57,7 @@ uv pip install -e .
 | `xiaoheihe_sign` | 执行每日签到；已签到时返回 `state: ignore` |
 | `xiaoheihe_sign_list` | 查看本月签到日历 |
 | `xiaoheihe_task_list` | 查看每日任务和完成状态 |
+| `xiaoheihe_report_share` | 在真实分享完成后上报分享任务（需 `confirmed=true`） |
 
 > 通用帖子搜索偶发会触发平台验证码；此时请改用 `xiaoheihe_topic_search` / `xiaoheihe_topic_posts` 或 `xiaoheihe_game_search`，稍后再试 `xiaoheihe_search`。
 
