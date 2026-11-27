@@ -57,9 +57,23 @@ uv pip install -e .
 | `xiaoheihe_sign` | 执行每日签到；已签到时返回 `state: ignore` |
 | `xiaoheihe_sign_list` | 查看本月签到日历 |
 | `xiaoheihe_task_list` | 查看每日任务和完成状态 |
-| `xiaoheihe_report_share` | 在真实分享完成后上报分享任务（需 `confirmed=true`） |
+| `xiaoheihe_report_share` | 在真实分享完成后上报 App 风格分享事件（需 `confirmed=true`） |
+| `xiaoheihe_topic_selections` | 发帖可选的分区与话题标签 |
+| `xiaoheihe_publish_post` | **[写入]** 发帖，默认只返回预览，`confirm=true` 才真正发布 |
 
 > 通用帖子搜索偶发会触发平台验证码；此时请改用 `xiaoheihe_topic_search` / `xiaoheihe_topic_posts` 或 `xiaoheihe_game_search`，稍后再试 `xiaoheihe_search`。
+
+分享任务不会因为单纯发送链接就自动完成。请先在 QQ / 微信等平台完成真实分享，再调用 `xiaoheihe_report_share`；普通帖子使用 `source="link"`，QQ 私聊/群聊使用 `share_plat="QQFriend"`。
+
+### 发帖
+
+发帖走的是 **Web 端** 通道，和只读接口不是同一套：
+
+- 签名用 `sign_post_request()`，`_rnd` 是 `16:` + AES-256-GCM（只读接口用 `15:` + HMAC）
+- 必须带 **网页版** 完整 cookie（扫码登录 `www.xiaoheihe.cn` 后导出），App 端的 `pkey` / `x_xhh_tokenid` 不够，写接口会直接回 `status: login`
+- 分区 ID 先用 `xiaoheihe_topic_selections` 查，最多 2 个；话题标签最多 5 个
+
+正文两种格式：`rich=false` 发纯文本（`link_tag=27`），`rich=true` 发 HTML（`link_tag=11`）。
 
 ## CLI
 
@@ -173,6 +187,6 @@ SMS 流程已实现请求加密、签发和提交：
 }
 ```
 
-请勿提交 Cookie。当前项目仅支持每日签到，不包含发帖、点赞、关注等写操作。
+请勿提交 Cookie。当前项目支持每日签到、任务列表读取、真实分享事件上报和发帖；发帖属于公开写操作，务必先预览再确认。
 
 > 本项目仅用于个人学习、研究与兼容性分析，不代表平台授权。请遵守平台条款、当地法律，并只访问自己有权访问的数据。

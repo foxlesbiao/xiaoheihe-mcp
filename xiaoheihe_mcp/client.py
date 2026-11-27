@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
+import time
+import uuid
 from typing import Any
 
 import httpx
@@ -10,7 +14,11 @@ import httpx
 from .config import XiaoheiheConfig
 from .native_signer import NativeSigner
 from .secure_phone import encrypt_phone
-from .signer import sign_web_request
+try:  # 可选模块：仓库不附带（属逆向产物），缺失时 report_share_success 不可用
+    from .secure_report import build_report_params
+except ImportError:  # pragma: no cover
+    build_report_params = None  # type: ignore[assignment]
+from .signer import sign_post_request, sign_web_request
 
 
 class XiaoheiheError(Exception):
@@ -426,6 +434,69 @@ class XiaoheiheClient:
         payload = await self.get("/task/list_v2/")
         return self.result(payload)
 
+    async def report_share_success(
+        self,
+        share_plat: str,
+        source: str,
+        *,
+        confirmed: bool,
+    ) -> dict[str, Any]:
+        """Report a completed app-style share event."""
+        if not confirmed:
+            raise XiaoheiheError("分享事件必须在真实分享完成后上报", "confirmed")
+        if not self._client:
+            raise RuntimeError("XiaoheiheClient should be used as an async context manager")
+        if not self.native_signer.available:
+            raise XiaoheiheError("分享事件上报需要本地 native signer", "signer")
+
+        identity = (
+            str(self.config.heybox_id)
+            if self.config.user_pkey and str(self.config.heybox_id) not in {"", "0"}
+            else self.native_signer.identity
+        )
+        path = "/account/data_report/"
+        signed = self.native_signer.sign(path, identity)
+        timestamp = str(int(time.time()))
+        payload = {
+            "events": [
+                {
+                    "time": timestamp,
+                    "type": "4",
+                    "path": "/share/behavior/success",
+                    "addition": {"src": source, "plat": share_plat},
+                }
+            ]
+        }
+        if build_report_params is None:
+            raise XiaoheiheError("分享上报需要 secure_report 模块（未随仓库发布）", "unavailable")
+        form = build_report_params(payload, timestamp)
+        query = {
+            "type": "104",
+            "time_": timestamp,
+            "session_id": str(uuid.uuid4()),
+            **self.native_signer.base_query(identity),
+            **signed,
+        }
+        headers = self.native_signer.headers()
+        if self.config.app_cookie:
+            headers["Cookie"] = self.config.app_cookie
+        response = await self._client.post(
+            "https://data.xiaoheihe.cn" + path,
+            params=query,
+            data=form,
+            headers=headers,
+        )
+        try:
+            result: Any = response.json()
+        except ValueError as error:
+            raise XiaoheiheError(f"分享事件上报返回无效响应 (HTTP {response.status_code})") from error
+        if not isinstance(result, dict):
+            raise XiaoheiheError("分享事件上报返回了意外的响应格式")
+        status = str(result.get("status", ""))
+        if status != "ok":
+            raise XiaoheiheError(str(result.get("msg") or "分享事件上报失败"), status)
+        return result
+
     async def report_share(
         self,
         shared_type: str,
@@ -443,6 +514,112 @@ class XiaoheiheClient:
                 "act_id": act_id,
             },
         )
+        return self.result(payload)
+
+    async def create_post(
+        self,
+        title: str,
+        body: str,
+        topic_ids: list[str | int],
+        hashtags: list[str] | None = None,
+        rich: bool = False,
+        draft: bool = False,
+    ) -> dict[str, Any]:
+        """发布帖子。body 为纯文本；rich=True 时按 HTML 处理。
+
+        topic_ids 取 1-2 个（来自 topic_selection），hashtags 最多 5 个。
+        """
+        if not title.strip():
+            raise XiaoheiheError("标题不能为空", "bad_input")
+        if len(title) > 30:
+            raise XiaoheiheError(f"标题超长（{len(title)}/30）", "bad_input")
+        if not topic_ids:
+            raise XiaoheiheError("至少需要一个分区 topic_id", "bad_input")
+        if len(topic_ids) > 2:
+            raise XiaoheiheError("分区最多 2 个", "bad_input")
+        if hashtags and len(hashtags) > 5:
+            raise XiaoheiheError("话题标签最多 5 个", "bad_input")
+
+        plain = re.sub(r"<[^>]+>", "", body).strip() if rich else body.strip()
+        if not plain:
+            raise XiaoheiheError("正文不能为空", "bad_input")
+
+        blocks = [{"type": "html", "text": body}] if rich else [{"type": "text", "text": body}]
+        return await self._post_web(
+            "/bbs/app/api/link/post",
+            {
+                "title": title.strip(),
+                "text": json.dumps(blocks, ensure_ascii=False),
+                "desc": plain[:100],
+                "words_count": len(plain),
+                "link_tag": "11" if rich else "27",
+                "topic_ids": ",".join(str(t) for t in topic_ids),
+                "post_type": "1",
+                "draft": "1" if draft else "0",
+                "original": "1",
+                "view_limit": "1",
+                "hashtags": json.dumps(hashtags or [], ensure_ascii=False),
+                "schedule_ts": "0",
+                "declaration": "0",
+            },
+        )
+
+    async def _post_web(self, path: str, form: dict[str, Any]) -> dict[str, Any]:
+        """Web 端写请求通道。
+
+        与 `post()` 的区别：`post()` 走 App 端 native 签名，写接口一律回 status=login；
+        发帖/评论/图片上传必须用 Web 签名 + Web query，且 `_rnd` 是 v16（AES-GCM）。
+        """
+        if not self._client:
+            raise RuntimeError("XiaoheiheClient should be used as an async context manager")
+        query = {
+            "app": "heybox",
+            "heybox_id": self.config.heybox_id,
+            "os_type": "web",
+            "x_app": "heybox_website",
+            "x_client_type": "web",
+            "x_os_type": "Windows",
+            "x_client_version": "",
+            "client_type": "web",
+            "web_version": "3.0",
+            "version": "999.0.4",
+            **sign_post_request(path),
+        }
+        headers = {
+            "Accept": "application/json",
+            "Referer": self.config.web_origin + "/",
+            "User-Agent": self.config.user_agent,
+            "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+        }
+        if self.config.login_cookie:
+            headers["Cookie"] = self.config.login_cookie
+
+        response = await self._client.post(
+            self.config.api_base + path,
+            params=query,
+            data={key: str(value) for key, value in form.items() if value is not None},
+            headers=headers,
+        )
+        try:
+            payload: Any = response.json()
+        except ValueError as exc:
+            raise XiaoheiheError(f"小黑盒返回了无效响应 (HTTP {response.status_code})") from exc
+        if not isinstance(payload, dict):
+            raise XiaoheiheError("小黑盒返回了意外的响应格式")
+
+        status = str(payload.get("status", ""))
+        if status in {"login", "relogin"}:
+            raise XiaoheiheAuthError(f"写接口要求网页版登录态：{payload.get('msg') or status}")
+        if status == "show_captcha":
+            raise XiaoheiheError("触发验证码，请稍后再试", status)
+        if status != "ok":
+            raise XiaoheiheError(str(payload.get("msg") or "写请求失败"), status or "error")
+        return payload
+
+    async def post_editor_selections(self, query: str = "") -> dict[str, Any]:
+        """发帖编辑器可选的分区与话题标签。query 为空取推荐列表。"""
+        path = "/bbs/app/api/post_editor/topic_selection/" + ("search" if query else "index")
+        payload = await self.get(path, {"web_version": "3.0", **({"q": query, "only_hashtag": "0"} if query else {})})
         return self.result(payload)
 
     async def account_home(self) -> dict[str, Any]:

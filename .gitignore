@@ -7,3 +7,8 @@ dist/
 config.json
 .env
 .DS_Store
+
+# 逆向产物：仅本地保留，不入公开仓库
+native/
+xiaoheihe_mcp/secure_report.py
+*.har

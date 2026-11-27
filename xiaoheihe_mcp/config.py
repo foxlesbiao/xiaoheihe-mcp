@@ -19,6 +19,7 @@ class XiaoheiheConfig:
         self.heybox_id = "0"
         self.user_pkey = ""
         self.risk_token = ""
+        self.web_cookie = ""
         self.timeout = 30.0
         self.user_agent = (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -27,7 +28,10 @@ class XiaoheiheConfig:
         self.app_version = "1.3.398"
         self.build = "1142"
         self.signer_command = ""
+        self.native_bundle = "~/.xhh_sdk/bundles"
         self.native_signer = True
+        self.native_java = "/usr/bin/java"
+        self.native_classes = ""
         self.native_identity = "123"
         self.native_imei = ""
         self.native_device = "Android"
@@ -47,6 +51,7 @@ class XiaoheiheConfig:
         self.app_version = os.getenv("XIAOHEIHE_APP_VERSION", self.app_version)
         self.build = os.getenv("XIAOHEIHE_BUILD", self.build)
         self.signer_command = os.getenv("XIAOHEIHE_SIGNER_COMMAND", self.signer_command)
+        self.native_bundle = os.getenv("XIAOHEIHE_NATIVE_BUNDLE", self.native_bundle)
         native_signer = os.getenv("XIAOHEIHE_NATIVE_SIGNER")
         if native_signer is not None:
             self.native_signer = native_signer.lower() not in {"0", "false", "no"}
@@ -87,6 +92,7 @@ class XiaoheiheConfig:
         self.app_version = str(data.get("app_version", self.app_version))
         self.build = str(data.get("build", self.build))
         self.signer_command = str(data.get("signer_command", self.signer_command))
+        self.native_bundle = str(data.get("native_bundle", self.native_bundle))
         self.native_signer = bool(data.get("native_signer", self.native_signer))
         self.native_identity = str(data.get("native_identity", self.native_identity))
         self.native_imei = str(data.get("native_imei", self.native_imei))
@@ -98,6 +104,8 @@ class XiaoheiheConfig:
         self.security_version = str(
             data.get("security_version", self.security_version)
         )
+        # 网页完整 cookie（扫码登录导出）：写接口只认这个，不认 app 端 pkey。
+        self.web_cookie = str(data.get("login_cookie", "") or "")
         try:
             self.timeout = float(data.get("timeout", self.timeout))
         except (TypeError, ValueError):
@@ -123,6 +131,8 @@ class XiaoheiheConfig:
 
     @property
     def login_cookie(self) -> str | None:
+        if self.web_cookie:
+            return self.web_cookie
         return f"x_xhh_tokenid={self.risk_token};" if self.risk_token else None
 
     def _write(self, data: dict[str, object]) -> None:

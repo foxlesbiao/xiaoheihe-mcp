@@ -420,25 +420,19 @@ async def xiaoheihe_task_list() -> str:
 
 @mcp.tool()
 async def xiaoheihe_report_share(
-    shared_type: str,
-    share_plat: str = "",
-    h_src: str = "",
-    act_id: str = "",
+    source: str = "link",
+    share_plat: str = "QQFriend",
     confirmed: bool = False,
 ) -> str:
-    """上报一次真实完成的分享。
+    """上报一次真实完成的 App 风格分享事件。
 
     Args:
-        shared_type: 平台任务类型，如 normal / BBSComment / game / game_comment
-        share_plat: 分享平台，如 WechatSession / WechatTimeline / QQFriend / QZone / Douyin
-        h_src: App 内分享来源，普通使用可留空
-        act_id: 活动来源，普通使用可留空
+        source: App 分享来源；帖子用 link，游戏详情用 game_detail
+        share_plat: 分享平台，如 QQFriend / WechatSession / WechatTimeline / QZone
         confirmed: 必须在真实分享完成后设为 true
     """
-    if not confirmed:
-        raise ValueError("只能在真实分享完成后上报；请确认后传 confirmed=true")
     async with XiaoheiheClient(config) as client:
-        return _json(await client.report_share(shared_type, h_src, share_plat, act_id))
+        return _json(await client.report_share_success(share_plat, source, confirmed=confirmed))
 
 
 @mcp.tool()
@@ -459,6 +453,61 @@ async def xiaoheihe_hot_searches() -> str:
     """获取小黑盒搜索热搜词和热门话题。"""
     async with XiaoheiheClient() as client:
         data = await client.hot_searches()
+    return _json(data)
+
+
+@mcp.tool()
+async def xiaoheihe_publish_post(
+    title: str,
+    body: str,
+    topic_ids: str,
+    hashtags: str = "",
+    rich: bool = False,
+    draft: bool = False,
+    confirm: bool = False,
+) -> str:
+    """[写入] 发帖到小黑盒社区（公开可见）。
+
+    第一次调用请把 confirm 留空，只拿预览；确认无误后再用 confirm=true 真正发布。
+    需要网页版登录态（扫码登录导出完整 cookie），app 端 pkey 不够。
+
+    Args:
+        title: 标题，最长 30 字
+        body: 正文；rich=false 时按纯文本，rich=true 时按 HTML
+        topic_ids: 分区 ID，逗号分隔，1-2 个（先用 xiaoheihe_topic_selections 查）
+        hashtags: 话题标签，逗号分隔，最多 5 个
+        rich: 是否按 HTML 富文本发
+        draft: true 则存草稿（未验证，平台可能忽略）
+        confirm: 必须显式 true 才会真正发布
+    """
+    ids = [part.strip() for part in topic_ids.replace("，", ",").split(",") if part.strip()]
+    tags = [part.strip() for part in hashtags.replace("，", ",").split(",") if part.strip()]
+    if not confirm:
+        return _json({
+            "preview": True,
+            "title": title,
+            "title_length": len(title),
+            "body_length": len(body),
+            "topic_ids": ids,
+            "hashtags": tags,
+            "rich": rich,
+            "draft": draft,
+            "hint": "确认无误后传 confirm=true 真正发布",
+        })
+    async with XiaoheiheClient() as client:
+        result = await client.create_post(title, body, ids, hashtags=tags, rich=rich, draft=draft)
+    return _json(result)
+
+
+@mcp.tool()
+async def xiaoheihe_topic_selections(query: str = "") -> str:
+    """获取发帖可选的分区与话题标签。
+
+    Args:
+        query: 搜索关键词；留空返回平台推荐列表
+    """
+    async with XiaoheiheClient() as client:
+        data = await client.post_editor_selections(query)
     return _json(data)
 
 

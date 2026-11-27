@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
+import os
 import random
 import time
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 R_CHARSET = "AB45STUVWZEFGJ6CH01D237IXYPQRKLMN89"
 RND_KEY = "Z7mFG4tQp9Ws2LxB8H"
@@ -76,6 +81,33 @@ def calc_hkey(path: str, timestamp: int, nonce: str) -> str:
 def calc_rnd(nonce: str, timestamp: int) -> str:
     message = (RND_KEY + nonce + f"{timestamp}:{nonce}").encode("utf-8")
     return "15:" + hmac.new(RND_KEY.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+# 发帖 / 评论 / 图片上传走 v16：AES-256-GCM，AAD 固定 heybox-rnd:v16。
+# key 是官方 Web 客户端的公开协议常量，不是用户凭证。
+RND16_KEY = base64.b64decode("HFFSTsqmvG3uGxPNXDQW+1VARfqgG4nT6LS1PX7F8NQ=")
+RND16_AAD = b"heybox-rnd:v16"
+
+
+def calc_rnd16(path: str, timestamp: int, nonce: str) -> str:
+    """v16 版 _rnd：base64url(iv + AES-256-GCM([time, nonce, pathname]))。"""
+    pathname = path if path.endswith("/") else path + "/"
+    iv = os.urandom(12)
+    plaintext = json.dumps([str(timestamp), nonce, pathname], separators=(",", ":")).encode("utf-8")
+    sealed = AESGCM(RND16_KEY).encrypt(iv, plaintext, RND16_AAD)
+    return "16:" + base64.urlsafe_b64encode(iv + sealed).rstrip(b"=").decode("ascii")
+
+
+def sign_post_request(path: str, timestamp: int | None = None) -> dict[str, str]:
+    """发帖类接口的签名参数（hkey 同 v15，_rnd 换成 v16）。"""
+    now = int(timestamp if timestamp is not None else time.time())
+    nonce = hashlib.md5(f"{now}{random.random()}".encode("utf-8")).hexdigest().upper()
+    return {
+        "_time": str(now),
+        "nonce": nonce,
+        "hkey": calc_hkey(path, now, nonce),
+        "_rnd": calc_rnd16(path, now, nonce),
+    }
 
 
 def sign_web_request(path: str, timestamp: int | None = None, nonce: str | None = None) -> dict[str, str]:
