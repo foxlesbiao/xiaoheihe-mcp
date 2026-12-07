@@ -393,28 +393,28 @@ async def xiaoheihe_import_har_login(har_path: str) -> str:
 @mcp.tool()
 async def xiaoheihe_sign_status() -> str:
     """查询每日签到状态和奖励信息。"""
-    async with XiaoheiheClient(config) as client:
+    async with XiaoheiheClient() as client:
         return _json(await client.sign_status())
 
 
 @mcp.tool()
 async def xiaoheihe_sign() -> str:
     """执行每日签到，领取H币和经验奖励。"""
-    async with XiaoheiheClient(config) as client:
+    async with XiaoheiheClient() as client:
         return _json(await client.sign())
 
 
 @mcp.tool()
 async def xiaoheihe_sign_list() -> str:
     """获取本月签到日历，查看哪些天已签到。"""
-    async with XiaoheiheClient(config) as client:
+    async with XiaoheiheClient() as client:
         return _json(await client.sign_list())
 
 
 @mcp.tool()
 async def xiaoheihe_task_list() -> str:
     """获取每日任务列表和完成状态。"""
-    async with XiaoheiheClient(config) as client:
+    async with XiaoheiheClient() as client:
         return _json(await client.task_list())
 
 
@@ -423,16 +423,31 @@ async def xiaoheihe_report_share(
     source: str = "link",
     share_plat: str = "QQFriend",
     confirmed: bool = False,
+    link_id: str = "",
+    appid: str = "",
+    h_src: str = "",
 ) -> str:
     """上报一次真实完成的 App 风格分享事件。
 
     Args:
-        source: App 分享来源；帖子用 link，游戏详情用 game_detail
+        source: App 分享来源；帖子/评价用 link，游戏详情用 game_detail
         share_plat: 分享平台，如 QQFriend / WechatSession / WechatTimeline / QZone
         confirmed: 必须在真实分享完成后设为 true
+        link_id: 被分享的帖子或评论 id（source=link 时必填）
+        appid: 被分享的游戏 id（source=game_detail 时必填）
+        h_src: 内容流来源标记，可选
     """
-    async with XiaoheiheClient(config) as client:
-        return _json(await client.report_share_success(share_plat, source, confirmed=confirmed))
+    async with XiaoheiheClient() as client:
+        return _json(
+            await client.report_share_success(
+                share_plat,
+                source,
+                confirmed=confirmed,
+                link_id=link_id,
+                appid=appid,
+                h_src=h_src,
+            )
+        )
 
 
 @mcp.tool()

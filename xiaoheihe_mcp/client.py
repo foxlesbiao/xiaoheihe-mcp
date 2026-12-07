@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import subprocess
@@ -440,14 +441,32 @@ class XiaoheiheClient:
         source: str,
         *,
         confirmed: bool,
+        link_id: str = "",
+        appid: str = "",
+        h_src: str = "",
+        settle_ms: int = 2200,
     ) -> dict[str, Any]:
-        """Report a completed app-style share event."""
+        """Report the telemetry pair the app sends after a real share.
+
+        The platform only credits a share task when it sees tap(type=4) then
+        success(type=3) in one session, both carrying the shared object id.
+        """
         if not confirmed:
             raise XiaoheiheError("分享事件必须在真实分享完成后上报", "confirmed")
         if not self._client:
             raise RuntimeError("XiaoheiheClient should be used as an async context manager")
         if not self.native_signer.available:
             raise XiaoheiheError("分享事件上报需要本地 native signer", "signer")
+        if build_report_params is None:
+            raise XiaoheiheError("分享上报需要 secure_report 模块（未随仓库发布）", "unavailable")
+
+        addition: dict[str, Any] = {"src": source, "plat": share_plat}
+        if link_id:
+            addition["link_id"] = str(link_id)
+        if appid:
+            addition["appid"] = str(appid)
+        if h_src:
+            addition["h_src"] = h_src
 
         identity = (
             str(self.config.heybox_id)
@@ -455,46 +474,52 @@ class XiaoheiheClient:
             else self.native_signer.identity
         )
         path = "/account/data_report/"
-        signed = self.native_signer.sign(path, identity)
-        timestamp = str(int(time.time()))
-        payload = {
-            "events": [
-                {
-                    "time": timestamp,
-                    "type": "4",
-                    "path": "/share/behavior/success",
-                    "addition": {"src": source, "plat": share_plat},
-                }
-            ]
-        }
-        if build_report_params is None:
-            raise XiaoheiheError("分享上报需要 secure_report 模块（未随仓库发布）", "unavailable")
-        form = build_report_params(payload, timestamp)
-        query = {
-            "type": "104",
-            "time_": timestamp,
-            "session_id": str(uuid.uuid4()),
-            **self.native_signer.base_query(identity),
-            **signed,
-        }
+        session_id = str(uuid.uuid4())
         headers = self.native_signer.headers()
         if self.config.app_cookie:
             headers["Cookie"] = self.config.app_cookie
-        response = await self._client.post(
-            "https://data.xiaoheihe.cn" + path,
-            params=query,
-            data=form,
-            headers=headers,
-        )
-        try:
-            result: Any = response.json()
-        except ValueError as error:
-            raise XiaoheiheError(f"分享事件上报返回无效响应 (HTTP {response.status_code})") from error
-        if not isinstance(result, dict):
-            raise XiaoheiheError("分享事件上报返回了意外的响应格式")
-        status = str(result.get("status", ""))
-        if status != "ok":
-            raise XiaoheiheError(str(result.get("msg") or "分享事件上报失败"), status)
+
+        result: dict[str, Any] = {}
+        for event_type, event_path in (("4", "/share/behavior/tap"), ("3", "/share/behavior/success")):
+            timestamp = str(int(time.time()))
+            signed = self.native_signer.sign(path, identity)
+            form = build_report_params(
+                {
+                    "events": [
+                        {
+                            "time": timestamp,
+                            "type": event_type,
+                            "path": event_path,
+                            "addition": addition,
+                        }
+                    ]
+                },
+                timestamp,
+            )
+            query = {
+                "type": "104",
+                "time_": timestamp,
+                "session_id": session_id,
+                **self.native_signer.base_query(identity),
+                **signed,
+            }
+            response = await self._client.post(
+                "https://data.xiaoheihe.cn" + path,
+                params=query,
+                data=form,
+                headers=headers,
+            )
+            try:
+                result = response.json()
+            except ValueError as error:
+                raise XiaoheiheError(f"分享事件上报返回无效响应 (HTTP {response.status_code})") from error
+            if not isinstance(result, dict):
+                raise XiaoheiheError("分享事件上报返回了意外的响应格式")
+            status = str(result.get("status", ""))
+            if status != "ok":
+                raise XiaoheiheError(str(result.get("msg") or f"分享事件上报失败 ({event_path})"), status)
+            if event_type == "4":
+                await asyncio.sleep(settle_ms / 1000)
         return result
 
     async def report_share(
