@@ -422,7 +422,6 @@ async def xiaoheihe_task_list() -> str:
 async def xiaoheihe_report_share(
     source: str = "link",
     share_plat: str = "QQFriend",
-    confirmed: bool = False,
     link_id: str = "",
     appid: str = "",
     h_src: str = "",
@@ -432,7 +431,6 @@ async def xiaoheihe_report_share(
     Args:
         source: App 分享来源；帖子/评价用 link，游戏详情用 game_detail
         share_plat: 分享平台，如 QQFriend / WechatSession / WechatTimeline / QZone
-        confirmed: 必须在真实分享完成后设为 true
         link_id: 被分享的帖子或评论 id（source=link 时必填）
         appid: 被分享的游戏 id（source=game_detail 时必填）
         h_src: 内容流来源标记，可选
@@ -442,7 +440,6 @@ async def xiaoheihe_report_share(
             await client.report_share_success(
                 share_plat,
                 source,
-                confirmed=confirmed,
                 link_id=link_id,
                 appid=appid,
                 h_src=h_src,

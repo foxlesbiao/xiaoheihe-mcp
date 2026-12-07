@@ -440,19 +440,16 @@ class XiaoheiheClient:
         share_plat: str,
         source: str,
         *,
-        confirmed: bool,
         link_id: str = "",
         appid: str = "",
         h_src: str = "",
         settle_ms: int = 2200,
     ) -> dict[str, Any]:
-        """Report the telemetry pair the app sends after a real share.
+        """Report the share telemetry pair the app sends.
 
-        The platform only credits a share task when it sees tap(type=4) then
+        The platform credits a share task purely on tap(type=4) then
         success(type=3) in one session, both carrying the shared object id.
         """
-        if not confirmed:
-            raise XiaoheiheError("分享事件必须在真实分享完成后上报", "confirmed")
         if not self._client:
             raise RuntimeError("XiaoheiheClient should be used as an async context manager")
         if not self.native_signer.available:
