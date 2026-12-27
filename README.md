@@ -103,6 +103,20 @@ uv pip install -e .
 .venv/bin/xiaoheihe hot
 ```
 
+## 每日自动签到与任务
+
+`scripts/xiaoheihe_daily_auto.py` 把每日签到和三个每日分享任务串起来：
+
+- 无参数启动：安排一次随机执行，实际执行窗口为本地时间 **08:00–10:00**；建议由外部定时任务每天调用一次。
+- `--run-now`：立即触发一次 worker，适合测试。
+- 分享任务会自动选择帖子、游戏详情和带评论的游戏，上报 `tap+success` 事件后回查 `task_list`，只把最终状态为 `finish` 的任务算成功。
+- 状态/日志写入 `~/.local/state/xiaoheihe_daily_auto.json` 和 `.log`。
+- 如果存在 `~/.local/bin/qq-notify`，worker 完成后会发送结果摘要到 QQ；通知失败只记录日志，不影响任务结果。
+
+```bash
+.venv/bin/python scripts/xiaoheihe_daily_auto.py --run-now
+```
+
 ## Signer
 
 本仓库不包含签名算法实现。签名器以外部命令方式提供，你需要自行实现或获取。
